@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GATE CBT Quiz</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f3f5f9;color:#1b2333}
+header{background:#1f3a68;color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+#timer{font-size:20px;font-weight:700;background:#0d2347;padding:4px 12px;border-radius:6px}
+.wrap{max-width:1000px;margin:20px auto;padding:0 16px;display:grid;grid-template-columns:1fr 250px;gap:16px}
+.card{background:#fff;border-radius:10px;padding:18px;box-shadow:0 1px 4px #0002}
+.opt{display:block;padding:10px 12px;margin:8px 0;border:1px solid #cfd6e4;border-radius:8px;cursor:pointer}
+.opt.sel{background:#e3edff;border-color:#2f6fed}.opt.ok{background:#d9f5df;border-color:#2e9d4a}.opt.no{background:#fde0e0;border-color:#d33}
+button{padding:9px 16px;border:0;border-radius:7px;background:#2f6fed;color:#fff;font-size:14px;cursor:pointer;margin:4px 4px 0 0}
+button.alt{background:#6b7790}button.warn{background:#d9534f}
+#pal{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.p{padding:9px 0;text-align:center;border-radius:6px;color:#fff;cursor:pointer;font-weight:600;background:#9aa3b5}
+.p.na{background:#d9534f}.p.an{background:#2e9d4a}.p.mk{background:#7b4fd1}.p.am{background:#7b4fd1;outline:3px solid #2e9d4a}.p.cur{box-shadow:0 0 0 3px #1f3a68}
+.lg{font-size:12px;margin-top:12px;line-height:1.8}input{padding:10px;font-size:16px;border:1px solid #cfd6e4;border-radius:7px}
+td,th{padding:6px 10px;text-align:left}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}}
+</style></head><body>
+<header><b>GATE CBT Quiz</b><span id="who"></span><span id="timer" hidden></span></header>
+<div class="wrap" id="app"></div>
+<script>
+const $=s=>document.querySelector(s), api=async(u,m='GET',b)=>{const r=await fetch('/api'+u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+ const j=await r.json();if(r.status==409||j.status==='submitted'){showResult(j);throw 0}if(!r.ok)throw j;return j};
+let A,Q=[],S={},cur=0,left=0,tick,dirty=new Set(),saveT,done=false;
+
+function home(){ $('#timer').hidden=true; $('#app').innerHTML=`<div class="card" style="grid-column:1/-1"><h2>Competitive CS Quiz</h2>
+ <p>10 questions · 10 minutes · +1 correct, −⅓ wrong · server-timed, auto-saved.</p>
+ <input id="name" maxlength="24" placeholder="Your name"> <button onclick="begin()">Start test</button>
+ <button class="alt" onclick="board()">Leaderboard</button><div id="lb"></div></div>`;
+ const id=localStorage.attempt; if(id) api('/attempts/'+id).then(init).catch(()=>{});}
+async function board(){const r=await api('/leaderboard');$('#lb').innerHTML='<h3>Top 10</h3><table><tr><th>#</th><th>Player</th><th>Score</th><th>Time</th></tr>'+
+ r.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.player)}</td><td>${x.score}</td><td>${x.seconds}s</td></tr>`).join('')+'</table>'}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function begin(){const n=$('#name').value.trim();if(!n)return;init(await api('/start','POST',{player:n}),n)}
+function init(d,n){A=d.attempt_id;localStorage.attempt=A;Q=d.questions;left=d.remaining;done=false;
+ S={};Q.forEach(q=>S[q.id]=Object.assign({choice:null,marked:0,visited:0},d.saved[q.id]||{}));cur=0;$('#who').textContent=n||'';
+ $('#timer').hidden=false;clearInterval(tick);tick=setInterval(()=>{if(--left<=0)submit();paintTimer()},1000);
+ try{document.documentElement.requestFullscreen()}catch(e){} render()}
+function paintTimer(){const m=Math.max(0,left);$('#timer').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+function cls(q){const s=S[q.id];return s.choice!=null&&s.marked?'am':s.marked?'mk':s.choice!=null?'an':s.visited?'na':''}
+function render(){const q=Q[cur];const last=cur===Q.length-1;S[q.id].visited=1;dirty.add(q.id);paintTimer();
+ $('#app').innerHTML=`<div class="card"><b>Question ${cur+1} of ${Q.length}</b><p style="font-size:18px">${esc(q.text)}</p>
+ ${q.options.map((o,i)=>`<label class="opt ${S[q.id].choice===i?'sel':''}"><input type="radio" name="o" hidden onclick="pick(${i})">${'ABCD'[i]}. ${esc(o)}</label>`).join('')}
+ <button onclick="${last?'saveOnly()':'go(1)'}">${last?'Save':'Save &amp; Next'}</button>
+ <button class="alt" onclick="mark()">${last?'Mark for Review':'Mark for Review &amp; Next'}</button>
+ <button class="alt" onclick="pick(null)">Clear</button> <span id="msg" style="color:#2e9d4a"></span>
+ <button class="warn" onclick="askSubmit()" style="float:right">Submit</button></div>
+ <div class="card"><div id="pal">${Q.map((x,i)=>`<div class="p ${cls(x)} ${i===cur?'cur':''}" onclick="cur=${i};render()">${i+1}</div>`).join('')}</div>
+ <div class="lg">⬜ Not visited · 🟥 Not answered · 🟩 Answered · 🟪 Marked · 🟪🟩 Answered+marked</div></div>`;queueSave()}
+function pick(i){S[Q[cur].id].choice=i;dirty.add(Q[cur].id);render()}
+function mark(){const id=Q[cur].id;S[id].marked=1;dirty.add(id);cur<Q.length-1?go(1):render()}
+function go(d){if(cur+d>=0&&cur+d<Q.length)cur+=d;render()}
+function saveOnly(){dirty.add(Q[cur].id);render();flush();$('#msg').textContent='Saved ✓'}
+// In-page confirm dialog (the browser's confirm() would kick the page out of fullscreen)
+function askSubmit(){
+ if($('#modal'))return;
+ const n=Q.filter(q=>S[q.id].choice!=null).length, m=document.createElement('div');m.id='modal';
+ m.style.cssText='position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:9';
+ m.innerHTML=`<div class="card" style="max-width:360px"><h3>Submit test?</h3>
+  <p>You have answered ${n} of ${Q.length} questions. You can't change answers after submitting.</p>
+  <button class="warn" onclick="closeModal();submit()">Yes, submit</button>
+  <button class="alt" onclick="closeModal()">Cancel</button></div>`;
+ document.body.appendChild(m)}
+function closeModal(){const m=$('#modal');if(m)m.remove()}
+function queueSave(){clearTimeout(saveT);saveT=setTimeout(flush,2000)}   // debounced auto-save
+async function flush(){if(!dirty.size||done)return;const ids=[...dirty];dirty.clear();
+ try{await api(`/attempts/${A}/save`,'POST',{responses:ids.map(id=>({question_id:id,choice:S[id].choice,marked:!!S[id].marked,visited:true}))})}
+ catch(e){if(e)ids.forEach(i=>dirty.add(i))}}
+async function submit(){if(done)return;done=true;clearInterval(tick);
+ try{showResult(await api(`/attempts/${A}/submit`,'POST',{responses:Q.map(q=>({question_id:q.id,choice:S[q.id].choice,marked:!!S[q.id].marked,visited:true}))}))}catch(e){}}
+function showResult(r){closeModal();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+ done=true;clearInterval(tick);delete localStorage.attempt;$('#timer').hidden=true;
+ $('#app').innerHTML=`<div class="card" style="grid-column:1/-1"><h2>Score: ${r.score} / ${r.max}</h2>
+ <p>✅ ${r.correct} correct · ❌ ${r.wrong} wrong · ⏱ ${r.time_taken}s · 👁 ${r.tab_switches} tab switches</p>
+ ${r.review.map((q,n)=>`<hr><b>${n+1}. ${esc(q.text)}</b>${q.options.map((o,i)=>`<div class="opt ${i===q.correct?'ok':i===q.choice?'no':''}">${'ABCD'[i]}. ${esc(o)}</div>`).join('')}<small>💡 ${esc(q.explanation)}</small>`).join('')}
+ <p><button onclick="home()">Home</button></p></div>`}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&A&&!done)fetch(`/api/attempts/${A}/event`,{method:'POST'})});
+window.addEventListener('beforeunload',()=>{if(A&&!done)flush()});
+home();
+</script></body></html>
