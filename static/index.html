@@ -20,21 +20,31 @@ td,th{padding:6px 10px;text-align:left}
 <header><b>GATE CBT Quiz</b><span id="who"></span><span id="timer" hidden></span></header>
 <div class="wrap" id="app"></div>
 <script>
-const $=s=>document.querySelector(s), api=async(u,m='GET',b)=>{const r=await fetch('/api'+u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
- const j=await r.json();if(r.status==409||j.status==='submitted'){showResult(j);throw 0}if(!r.ok)throw j;return j};
+const $=s=>document.querySelector(s), api=async(u,m='GET',b,keep)=>{const r=await fetch('/api'+u,{method:m,keepalive:!!keep,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+ const j=await r.json().catch(()=>({detail:'Server error'}));if(j.status==='submitted'){showResult(j);throw 0}if(!r.ok)throw j;return j};
+const tokens=()=>{try{return JSON.parse(localStorage.playerTokens||'{}')}catch(e){return{}}};
+const when=t=>new Date(t*1000).toLocaleString();
 let A,Q=[],S={},cur=0,left=0,tick,dirty=new Set(),saveT,done=false;
 
 function home(){ $('#timer').hidden=true; $('#app').innerHTML=`<div class="card" style="grid-column:1/-1"><h2>Competitive CS Quiz</h2>
- <p>10 questions · 10 minutes · +1 correct, −⅓ wrong · server-timed, auto-saved.</p>
+ <p id="desc">Loading…</p><p id="mode" style="color:#6b7790"></p>
  <input id="name" maxlength="24" placeholder="Your name"> <button onclick="begin()">Start test</button>
- <button class="alt" onclick="board()">Leaderboard</button><div id="lb"></div></div>`;
+ <button class="alt" onclick="board()">Leaderboard</button> <span id="err" style="color:#d33"></span><div id="lb"></div></div>`;
+ api('/info').then(i=>{$('#desc').textContent=`${i.questions} questions · ${Math.round(i.duration/60)} minutes · +1 correct, −⅓ wrong · server-timed, auto-saved.`;
+  $('#mode').textContent=i.mode==='practice'?'Practice mode: answers are shown after you submit. No leaderboard.':
+   i.mode==='contest'?`Contest is live. Your first attempt is ranked. Answer key releases ${when(i.release_at)}.`:
+   'Contest closed. Answer key released; new attempts are practice only.'}).catch(()=>{});
  const id=localStorage.attempt; if(id) api('/attempts/'+id).then(init).catch(()=>{});}
-async function board(){const r=await api('/leaderboard');$('#lb').innerHTML='<h3>Top 10</h3><table><tr><th>#</th><th>Player</th><th>Score</th><th>Time</th></tr>'+
+async function board(){const d=await api('/leaderboard'),r=d.entries;
+ if(d.mode==='practice'){$('#lb').innerHTML='<p>No leaderboard in practice mode.</p>';return}
+ $('#lb').innerHTML=`<h3>Top 10${d.mode==='closed'?' (final)':''}</h3><table><tr><th>#</th><th>Player</th><th>Score</th><th>Time</th></tr>`+
  r.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.player)}</td><td>${x.score}</td><td>${x.seconds}s</td></tr>`).join('')+'</table>'}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function begin(){const n=$('#name').value.trim();if(!n)return;init(await api('/start','POST',{player:n}),n)}
-function init(d,n){A=d.attempt_id;localStorage.attempt=A;Q=d.questions;left=d.remaining;done=false;
- S={};Q.forEach(q=>S[q.id]=Object.assign({choice:null,marked:0,visited:0},d.saved[q.id]||{}));cur=0;$('#who').textContent=n||'';
+async function begin(){const n=$('#name').value.trim().replace(/\s+/g,' ');if(!n)return;const k=n.toLowerCase(),t=tokens();$('#err').textContent='';
+ try{const d=await api('/start','POST',{player:n,player_token:t[k]||null});t[k]=d.player_token;localStorage.playerTokens=JSON.stringify(t);init(d)}
+ catch(e){if(e)$('#err').textContent=typeof e.detail==='string'?e.detail:'Could not start the test.'}}
+function init(d){A=d.attempt_id;localStorage.attempt=A;Q=d.questions;left=d.remaining;done=false;
+ S={};Q.forEach(q=>S[q.id]=Object.assign({choice:null,marked:0,visited:0},d.saved[q.id]||{}));cur=0;$('#who').textContent=d.player+(d.ranked?' · ranked':' · practice');
  $('#timer').hidden=false;clearInterval(tick);tick=setInterval(()=>{if(--left<=0)submit();paintTimer()},1000);
  try{document.documentElement.requestFullscreen()}catch(e){} render()}
 function paintTimer(){const m=Math.max(0,left);$('#timer').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
@@ -65,15 +75,16 @@ function askSubmit(){
 function closeModal(){const m=$('#modal');if(m)m.remove()}
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(flush,2000)}   // debounced auto-save
 async function flush(){if(!dirty.size||done)return;const ids=[...dirty];dirty.clear();
- try{await api(`/attempts/${A}/save`,'POST',{responses:ids.map(id=>({question_id:id,choice:S[id].choice,marked:!!S[id].marked,visited:true}))})}
+ try{await api(`/attempts/${A}/save`,'POST',{responses:ids.map(id=>({question_id:id,choice:S[id].choice,marked:!!S[id].marked,visited:true}))},true)}
  catch(e){if(e)ids.forEach(i=>dirty.add(i))}}
 async function submit(){if(done)return;done=true;clearInterval(tick);
  try{showResult(await api(`/attempts/${A}/submit`,'POST',{responses:Q.map(q=>({question_id:q.id,choice:S[q.id].choice,marked:!!S[q.id].marked,visited:true}))}))}catch(e){}}
 function showResult(r){closeModal();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
  done=true;clearInterval(tick);delete localStorage.attempt;$('#timer').hidden=true;
  $('#app').innerHTML=`<div class="card" style="grid-column:1/-1"><h2>Score: ${r.score} / ${r.max}</h2>
- <p>✅ ${r.correct} correct · ❌ ${r.wrong} wrong · ⏱ ${r.time_taken}s · 👁 ${r.tab_switches} tab switches</p>
- ${r.review.map((q,n)=>`<hr><b>${n+1}. ${esc(q.text)}</b>${q.options.map((o,i)=>`<div class="opt ${i===q.correct?'ok':i===q.choice?'no':''}">${'ABCD'[i]}. ${esc(o)}</div>`).join('')}<small>💡 ${esc(q.explanation)}</small>`).join('')}
+ <p>✅ ${r.correct} correct · ❌ ${r.wrong} wrong · ⏱ ${r.time_taken}s · 👁 ${r.tab_switches} tab switches · ${r.ranked?'🏆 ranked':'practice attempt'}</p>
+ ${r.review?'':`<p>The answer key and your question-by-question review will be available after ${when(r.review_available_at)}.</p>`}
+ ${(r.review||[]).map((q,n)=>`<hr><b>${n+1}. ${esc(q.text)}</b>${q.options.map((o,i)=>`<div class="opt ${i===q.correct?'ok':i===q.choice?'no':''}">${'ABCD'[i]}. ${esc(o)}</div>`).join('')}<small>💡 ${esc(q.explanation)}</small>`).join('')}
  <p><button onclick="home()">Home</button></p></div>`}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&A&&!done)fetch(`/api/attempts/${A}/event`,{method:'POST'})});
 window.addEventListener('beforeunload',()=>{if(A&&!done)flush()});

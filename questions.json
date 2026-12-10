@@ -1,0 +1,122 @@
+[
+ {
+  "id": 1,
+  "text": "Worst-case time complexity of binary search on n sorted items?",
+  "options": [
+   "O(n)",
+   "O(log n)",
+   "O(n log n)",
+   "O(1)"
+  ],
+  "answer": 1,
+  "explanation": "Each step halves the search space."
+ },
+ {
+  "id": 2,
+  "text": "Which data structure does BFS use?",
+  "options": [
+   "Stack",
+   "Queue",
+   "Heap",
+   "Trie"
+  ],
+  "answer": 1,
+  "explanation": "BFS visits nodes level by level, FIFO order."
+ },
+ {
+  "id": 3,
+  "text": "Time to build a binary heap from n elements (bottom-up)?",
+  "options": [
+   "O(n log n)",
+   "O(n)",
+   "O(log n)",
+   "O(n²)"
+  ],
+  "answer": 1,
+  "explanation": "Sum of sift-down costs converges to O(n)."
+ },
+ {
+  "id": 4,
+  "text": "Worst-case time complexity of Quicksort?",
+  "options": [
+   "O(n log n)",
+   "O(n)",
+   "O(n²)",
+   "O(2ⁿ)"
+  ],
+  "answer": 2,
+  "explanation": "Worst pivots give n levels of O(n) partitioning."
+ },
+ {
+  "id": 5,
+  "text": "Dijkstra's algorithm may fail when the graph has:",
+  "options": [
+   "Dense edges",
+   "Disconnected nodes",
+   "Negative edge weights",
+   "Undirected edges"
+  ],
+  "answer": 2,
+  "explanation": "Settled nodes can't be improved only if weights are non-negative."
+ },
+ {
+  "id": 6,
+  "text": "A tree with n nodes has how many edges?",
+  "options": [
+   "n+1",
+   "n",
+   "2n",
+   "n-1"
+  ],
+  "answer": 3,
+  "explanation": "Connected and acyclic implies n-1 edges."
+ },
+ {
+  "id": 7,
+  "text": "Hash table with chaining, load factor α: expected cost of an unsuccessful search?",
+  "options": [
+   "Θ(1+α)",
+   "Θ(α²)",
+   "Θ(log α)",
+   "Θ(n)"
+  ],
+  "answer": 0,
+  "explanation": "One hash computation plus scanning a chain of expected length α."
+ },
+ {
+  "id": 8,
+  "text": "Solve T(n) = 2T(n/2) + n.",
+  "options": [
+   "Θ(n)",
+   "Θ(n²)",
+   "Θ(n log n)",
+   "Θ(log n)"
+  ],
+  "answer": 2,
+  "explanation": "Master theorem case 2."
+ },
+ {
+  "id": 9,
+  "text": "Minimum comparisons needed to find the maximum of n elements?",
+  "options": [
+   "n",
+   "n-1",
+   "⌈log n⌉",
+   "2n-2"
+  ],
+  "answer": 1,
+  "explanation": "Every non-max element must lose at least once."
+ },
+ {
+  "id": 10,
+  "text": "Which problem is classically solved by DP via overlapping subproblems?",
+  "options": [
+   "Binary search",
+   "0/1 Knapsack",
+   "Merge sort",
+   "Kruskal's MST"
+  ],
+  "answer": 1,
+  "explanation": "Knapsack subproblems (i, capacity) repeat."
+ }
+]
